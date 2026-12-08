@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const Hub = require('../models/Hub');
 const Parcel = require('../models/Parcel');
+const Customer = require('../models/Customer');
+const parcelEvents = require('../events/parcelEvents');
 const { calculateCharge, generateTrackingId, isValidStatusTransition } = require('../utils/parcelRules');
 
 const parcelIdentifier = (value) => (mongoose.isValidObjectId(value) ? { _id: value } : { trackingId: value });
@@ -14,6 +16,9 @@ const createParcel = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Origin hub does not exist or is not operational' });
     }
 
+    const customer = await Customer.findById(req.user.id).select('email');
+    if (!customer) return res.status(401).json({ success: false, message: 'Customer account not found' });
+
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         const parcel = await Parcel.create({
@@ -25,6 +30,11 @@ const createParcel = async (req, res, next) => {
           serviceType,
           charge: calculateCharge(weightKg, serviceType),
           status: 'booked',
+        });
+        parcelEvents.emit('parcel-booked', {
+          trackingId: parcel.trackingId,
+          destinationCity: parcel.destinationCity,
+          customerEmail: customer.email,
         });
         return res.status(201).json({ success: true, data: parcel });
       } catch (error) {

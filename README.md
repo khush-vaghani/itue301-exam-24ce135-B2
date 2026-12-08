@@ -258,3 +258,19 @@ Actual automated result: **29/29 assertions passed**. Additional live checks pas
 
 Level 2: The API uses resource-based URLs, HTTP methods and appropriate HTTP status codes.
 It does not implement HATEOAS links, so it does not reach Level 3.
+
+## Task 5: cache and asynchronous notifications
+
+`backend/config/cache.js` exports one shared node-cache instance with a 60-second TTL. Public `GET /api/v1/hubs` uses the `hubs:all` key and returns `X-Cache: MISS` after a MongoDB read or `X-Cache: HIT` when served from memory. Successful agent hub toggles delete this key; failed updates do not invalidate it. Customer-specific parcel data is not cached.
+
+Parcel booking emits `parcel-booked` through one shared custom EventEmitter after MongoDB saves the parcel. The listener receives the saved tracking ID, destination city, and customer email read from the authenticated account. It simulates notification processing for two seconds asynchronously, so the booking response does not wait for completion. No external SMS service is connected.
+
+### Three-instance scaling analysis
+
+With three backend instances, node-cache is local to each process, so cache contents can differ or become stale across instances. An in-process EventEmitter cannot deliver events to other instances, and pending events can be lost if a process crashes. Use shared Redis for caching and a durable queue such as RabbitMQ or BullMQ with Redis for notifications. External shared state and jobs let API instances scale horizontally without relying on process-local state.
+
+### Task 5 measurements and evidence
+
+Cache timing measurements must be recorded from actual MISS and HIT HTTP requests. No reliable three-pair measurement is recorded in this change, so no timing values or averages are claimed. For evidence, use Thunder Client to GET `/api/v1/hubs` once for `X-Cache: MISS`, repeat for `X-Cache: HIT`; after an agent toggles a hub, the next GET should be MISS. Capture the status and response-time display for each request and calculate the averages from those six actual results.
+
+For notification evidence, book a parcel in Thunder Client while viewing the backend console. Capture the actual 201 request logger line and `[NOTIFY] start` / `[NOTIFY] done` output, showing that the response log precedes completion. Screenshots should be captured directly from Thunder Client and the console; none are fabricated here.

@@ -1,48 +1,56 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../components/NavBar'
 import ParcelCard from '../components/ParcelCard'
-
-// Temporary development fixtures. Remove when Task 2 API integration is added.
-const initialDevelopmentParcels = [
-  { trackingId: 'SP-24001', destinationCity: 'Pune', weightKg: 2, serviceType: 'standard', status: 'booked', charge: 90 },
-  { trackingId: 'SP-24002', destinationCity: 'Delhi', weightKg: 4, serviceType: 'express', status: 'in-transit', charge: 195 },
-  { trackingId: 'SP-24003', destinationCity: 'Chennai', weightKg: 1.5, serviceType: 'standard', status: 'out-for-delivery', charge: 80 },
-  { trackingId: 'SP-24004', destinationCity: 'Kolkata', weightKg: 3, serviceType: 'express', status: 'delivered', charge: 165 },
-  { trackingId: 'SP-24005', destinationCity: 'Jaipur', weightKg: 0.8, serviceType: 'standard', status: 'cancelled', charge: 66 },
-]
+import { useAuth } from '../context/AuthContext'
+import { apiRequest } from '../services/api'
 
 function MyParcelsPage() {
-  const [parcels, setParcels] = useState(initialDevelopmentParcels)
-  const [notice, setNotice] = useState('')
+  const { token, logout } = useAuth()
+  const navigate = useNavigate()
+  const [parcels, setParcels] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [filter, setFilter] = useState('All')
 
-  const handleCancel = (trackingId) => {
-    setParcels((currentParcels) => currentParcels.map((parcel) => (
-      parcel.trackingId === trackingId ? { ...parcel, status: 'cancelled' } : parcel
-    )))
-    setNotice(`${trackingId} was marked as cancelled in the frontend preview.`)
+  useEffect(() => {
+    let active = true
+    const loadParcels = async () => {
+      try {
+        const data = await apiRequest('/parcels/my', { token })
+        if (active) setParcels(data)
+      } catch (requestError) {
+        if (!active) return
+        if (requestError.status === 401) { logout(); navigate('/', { replace: true }); return }
+        setError('Unable to load your parcels. Please try again.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    loadParcels()
+    return () => { active = false }
+  }, [token, logout, navigate])
+
+  const filteredParcels = useMemo(() => filter === 'All' ? parcels : parcels.filter((parcel) => parcel.status === filter), [parcels, filter])
+
+  const handleCancel = async (trackingId) => {
+    try {
+      const updated = await apiRequest(`/parcels/${encodeURIComponent(trackingId)}/cancel`, { method: 'PATCH', token, body: JSON.stringify({}) })
+      setParcels((current) => current.map((parcel) => parcel.trackingId === trackingId
+        ? { ...updated, originHubId: updated.originHubId || parcel.originHubId }
+        : parcel))
+    } catch (requestError) {
+      if (requestError.status === 401) { logout(); navigate('/', { replace: true }); return }
+      setError(requestError.message || 'Unable to cancel this parcel.')
+    }
   }
 
-  return (
-    <>
-      <NavBar />
-      <main className="page-shell">
-        <div className="page-heading heading-row">
-          <div>
-            <p className="eyebrow">Shipment overview</p>
-            <h1>My parcels</h1>
-            <p>Track every shipment from booking to delivery.</p>
-          </div>
-          <Link className="button button-primary" to="/book">Book a parcel</Link>
-        </div>
-        <p className="fixture-note">Temporary development fixtures — these parcels are not loaded from MongoDB.</p>
-        {notice && <p className="success-message" role="status">{notice}</p>}
-        <section className="parcel-grid" aria-label="Parcel list">
-          {parcels.map((parcel) => <ParcelCard key={parcel.trackingId} {...parcel} onCancel={handleCancel} />)}
-        </section>
-      </main>
-    </>
-  )
+  return <><NavBar /><main className="page-shell"><div className="page-heading heading-row"><div><p className="eyebrow">Shipment overview</p><h1>My parcels</h1><p>Track every shipment from booking to delivery.</p></div><Link className="button button-primary" to="/book">Book a parcel</Link></div>
+    <div className="filter-row"><label htmlFor="statusFilter">Filter by status</label><select id="statusFilter" value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option>{['booked', 'in-transit', 'out-for-delivery', 'delivered', 'cancelled'].map((status) => <option key={status}>{status}</option>)}</select></div>
+    {loading && <p role="status">Loading parcels…</p>}{error && <p className="form-error" role="alert">{error}</p>}
+    {!loading && !error && filteredParcels.length === 0 && <p className="empty-state">{parcels.length ? 'No parcels match this status.' : 'You have no parcels yet. Book your first parcel to see it here.'}</p>}
+    {!loading && !error && <section className="parcel-grid" aria-label="Parcel list">{filteredParcels.map((parcel) => <ParcelCard key={parcel._id || parcel.trackingId} trackingId={parcel.trackingId} destinationCity={parcel.destinationCity} weightKg={parcel.weightKg} serviceType={parcel.serviceType} status={parcel.status} charge={parcel.charge} onCancel={handleCancel} />)}</section>}
+  </main></>
 }
 
 export default MyParcelsPage
