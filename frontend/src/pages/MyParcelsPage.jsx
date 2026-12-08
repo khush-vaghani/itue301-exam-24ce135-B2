@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import NavBar from '../components/NavBar'
 import ParcelCard from '../components/ParcelCard'
 
@@ -32,7 +33,7 @@ function MyParcelsPage() {
             <h1>My parcels</h1>
             <p>Track every shipment from booking to delivery.</p>
           </div>
-          <a className="button button-primary" href="/book">Book a parcel</a>
+          <Link className="button button-primary" to="/book">Book a parcel</Link>
         </div>
         <p className="fixture-note">Temporary development fixtures — these parcels are not loaded from MongoDB.</p>
         {notice && <p className="success-message" role="status">{notice}</p>}

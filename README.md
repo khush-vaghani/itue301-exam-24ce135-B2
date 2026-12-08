@@ -98,3 +98,25 @@ To be documented after the API, database, caching, and asynchronous event-proces
 ## Phase 1 scope
 
 This phase intentionally does not include React pages, Mongoose schemas, authentication, parcel booking, tracking, caching logic, or business events.
+
+## Task 1 implementation
+
+Task 1 adds the frontend architecture and temporary development fixtures:
+
+- `AuthContext` exposes `customer`, `token`, `role`, `login()`, and `logout()`.
+- `ProtectedRoute` protects booking, parcel-list, and agent routes.
+- React Router routes `/`, `/book`, `/my-parcels`, and `/agent`.
+- Customers and agents can be tested with temporary development accounts on the login page.
+- `ParcelCard` displays parcel information, status colours, conditional EXPRESS tags, and booking-only cancellation.
+- Booking charge estimates are calculated during rendering using the required formula.
+- Temporary hub and parcel fixtures demonstrate the five parcel statuses.
+- `AgentPanel` is eagerly imported to preserve the Task 2 bundle-size baseline.
+
+Temporary frontend accounts:
+
+```text
+Customer: customer@example.com / customer123
+Agent:    agent@example.com / agent123
+```
+
+These accounts and fixtures must be removed when real authentication and parcel APIs are integrated in Task 2. No frontend booking is saved to MongoDB in Task 1.
