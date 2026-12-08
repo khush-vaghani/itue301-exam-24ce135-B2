@@ -120,3 +120,141 @@ Agent:    agent@example.com / agent123
 ```
 
 These accounts and fixtures must be removed when real authentication and parcel APIs are integrated in Task 2. No frontend booking is saved to MongoDB in Task 1.
+
+## Task 4 MongoDB and Mongoose schemas
+
+The backend now contains three Mongoose models using explicit collection names:
+
+- `Customer`: required name, unique lowercase email with format validation, hidden password, optional phone, and `customer`, `agent`, or `admin` role.
+- `Hub`: required name, city, six-digit pincode validation, and operational flag.
+- `Parcel`: unique tracking ID, Customer and Hub references, destination, 0.1–30 kg weight validation, standard/express service, non-negative charge, and parcel status flow.
+
+All three schemas use timestamps. Parcel declares the compound index `{ customerId: 1, createdAt: -1 }` to efficiently retrieve a customer's newest parcels. The model-level unique declarations provide the intended unique indexes when synchronized with MongoDB.
+
+### Hub seed
+
+The idempotent seed script checks or updates the three required hubs without deleting existing data:
+
+```powershell
+cd backend
+npm run seed
+```
+
+### Parcel rules
+
+Standard charge is `₹50 + (₹20 × weightKg)`. Express charge multiplies that amount by `1.5`, with the result rounded using `Math.round()`. Tracking IDs use the `SP` prefix, a timestamp, and random characters; the database unique index remains the final uniqueness guarantee.
+
+Allowed forward status transitions are exactly:
+
+```text
+booked → in-transit → out-for-delivery → delivered
+```
+
+Backward, skipped, repeated, and cancelled-status transitions are rejected. Cancellation transitions are reserved for the later Task 3 implementation.
+
+### Task 4 verification
+
+Database-independent `validateSync()` and utility checks passed for required fields, email and pincode formats, role/service/status enums, weight and charge limits, defaults, timestamps, collection names, references, hidden customer passwords, unique declarations, the compound index, charge calculations, tracking IDs, and status transitions.
+
+Atlas connectivity and hub seeding were initially pending during schema-only development; the current Task 3 verification section records the later successful connection and seed results.
+
+## Task 3 API implementation
+
+The backend now starts only after MongoDB connects and exposes these REST endpoints:
+
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Public |
+| POST | `/api/v1/auth/login` | Public |
+| GET | `/api/v1/hubs` | Public |
+| PATCH | `/api/v1/hubs/:id` | Agent |
+| POST | `/api/v1/parcels` | Customer |
+| GET | `/api/v1/parcels/my` | Customer |
+| PATCH | `/api/v1/parcels/:id/cancel` | Authenticated owner |
+| PATCH | `/api/v1/parcels/:id/status` | Agent |
+
+Protected requests require:
+
+```text
+Authorization: Bearer <JWT returned by /auth/login>
+Content-Type: application/json
+```
+
+Successful responses use `{ "success": true, "data": {} }`. Errors use `{ "success": false, "message": "..." }`; validation errors may also include an `errors` array.
+
+Example requests:
+
+```http
+POST http://localhost:5000/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "name": "Demo Customer",
+  "email": "disposable@example.com",
+  "password": "use-a-disposable-password",
+  "phone": "9000000000"
+}
+```
+
+```http
+POST http://localhost:5000/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "disposable@example.com",
+  "password": "use-a-disposable-password"
+}
+```
+
+```http
+POST http://localhost:5000/api/v1/parcels
+Authorization: Bearer <customer-token>
+Content-Type: application/json
+
+{
+  "originHubId": "ACTUAL_OPERATIONAL_HUB_ID",
+  "destinationCity": "Surat",
+  "weightKg": 2,
+  "serviceType": "express"
+}
+```
+
+```http
+PATCH http://localhost:5000/api/v1/parcels/TRACKING_ID/cancel
+Authorization: Bearer <customer-token>
+```
+
+```http
+PATCH http://localhost:5000/api/v1/parcels/PARCEL_ID/status
+Authorization: Bearer <agent-token>
+Content-Type: application/json
+
+{
+  "status": "in-transit"
+}
+```
+
+Middleware runs in this order: request logger, CORS, JSON parsing, API routers, not-found handler, and global error handler. The logger records final status and elapsed time with `res.on('finish')`. Authentication verifies Bearer JWTs using `JWT_SECRET`, and role authorization runs after authentication.
+
+### Task 3 database and API verification
+
+The current Atlas connection was verified successfully. `npm run seed` connected and checked three hubs. A direct database check confirmed three hubs, one non-operational hub, the unique Customer email index, the unique Parcel tracking ID index, and the Parcel `{ customerId: 1, createdAt: -1 }` index.
+
+Live API testing used disposable accounts. Public registration forced the role to `customer`; a second account was changed to `agent` directly in MongoDB for protected-role testing. Password hashing, safe responses, duplicate registration, login failures, missing/invalid/expired JWTs, role restrictions, hub operations, parcel validation, server-side charge calculation, ownership, cancellation, sequential status flow, and unknown-route handling were tested.
+
+Actual automated result: **29/29 assertions passed**. Additional live checks passed: health endpoint HTTP 200 and malformed JSON HTTP 400. Logger output showed actual 201, 200, 400, 401, 403, and 404 responses with response times.
+
+### Thunder Client workflow
+
+1. Start the backend with `cd backend; npm start`.
+2. Send `GET http://localhost:5000/api/v1/hubs` and copy an operational hub `_id`.
+3. Register a disposable customer and log in to copy its JWT.
+4. Register a second disposable account, change only its role to `agent` directly in Atlas, then log in to copy the agent JWT.
+5. Use the customer JWT for parcel booking, listing, and cancellation.
+6. Use the agent JWT for hub toggling and one-step parcel status updates.
+7. For screenshots, capture the 201 parcel response, a 400/409 response, and the saved Parcel document in Atlas Data Explorer. Redact JWTs, passwords, and connection details.
+
+### Richardson Maturity Model
+
+Level 2: The API uses resource-based URLs, HTTP methods and appropriate HTTP status codes.
+It does not implement HATEOAS links, so it does not reach Level 3.
