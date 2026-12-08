@@ -68,7 +68,7 @@ npm install
 npm start
 ```
 
-The server starts only after MongoDB connects successfully and listens on port `5000` by default.
+The server starts only after MongoDB connects successfully and listens on port `5000` by default. The start script uses `node --tls-max-v1.2 server.js` for compatibility with the current Atlas/network TLS negotiation. This keeps TLS certificate validation enabled; it does not disable TLS or certificate checks. Do not change the working Atlas connection string.
 
 ## Thunder Client testing
 
@@ -271,6 +271,6 @@ With three backend instances, node-cache is local to each process, so cache cont
 
 ### Task 5 measurements and evidence
 
-Cache timing measurements must be recorded from actual MISS and HIT HTTP requests. No reliable three-pair measurement is recorded in this change, so no timing values or averages are claimed. For evidence, use Thunder Client to GET `/api/v1/hubs` once for `X-Cache: MISS`, repeat for `X-Cache: HIT`; after an agent toggles a hub, the next GET should be MISS. Capture the status and response-time display for each request and calculate the averages from those six actual results.
+Cache timing measurements must be recorded from actual MISS and HIT HTTP requests. No reliable three-pair measurement is recorded yet, so no timing values or averages are claimed. For evidence, use Thunder Client to GET `/api/v1/hubs` once for `X-Cache: MISS`, repeat for `X-Cache: HIT`; after an agent toggles a hub, the next GET should be MISS. Capture the status and response-time display for each request and calculate the averages from those six actual results.
 
 For notification evidence, book a parcel in Thunder Client while viewing the backend console. Capture the actual 201 request logger line and `[NOTIFY] start` / `[NOTIFY] done` output, showing that the response log precedes completion. Screenshots should be captured directly from Thunder Client and the console; none are fabricated here.

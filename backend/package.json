@@ -4,7 +4,7 @@
   "private": true,
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --tls-max-v1.2 server.js",
     "seed": "node scripts/seedHubs.js"
   },
   "dependencies": {
